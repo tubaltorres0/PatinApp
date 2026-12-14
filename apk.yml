@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -23,19 +27,31 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Copia l’app web dins de l’APK
+      - name: Busca el projecte Android i l’app web
         run: |
-          mkdir -p android/app/src/main/assets/www/lib
-          cp index.html manifest.json icon-192.png icon-512.png android/app/src/main/assets/www/
-          curl -fsSL -o android/app/src/main/assets/www/lib/leaflet.js https://unpkg.com/leaflet@1.9.4/dist/leaflet.js
-          curl -fsSL -o android/app/src/main/assets/www/lib/leaflet.css https://unpkg.com/leaflet@1.9.4/dist/leaflet.css
+          echo "Fitxers del repositori:"
+          find . -path ./.git -prune -o -type f -print | sort
+          SETTINGS=$(find . -path ./.git -prune -o -name settings.gradle -print | head -1)
+          if [ -z "$SETTINGS" ]; then echo "::error::No es troba settings.gradle al repositori"; exit 1; fi
+          PROJ=$(dirname "$SETTINGS")
+          if [ ! -f "$PROJ/app/build.gradle" ]; then echo "::error::No es troba app/build.gradle al costat de $SETTINGS"; exit 1; fi
+          WEB=$(find . -path ./.git -prune -o -name index.html -not -path "*/assets/*" -print | head -1)
+          if [ -z "$WEB" ]; then echo "::error::No es troba index.html"; exit 1; fi
+          WEBDIR=$(dirname "$WEB")
+          echo "Projecte Android: $PROJ - App web: $WEBDIR"
+          echo "PROJ=$PROJ" >> "$GITHUB_ENV"
+          ASSETS="$PROJ/app/src/main/assets/www"
+          mkdir -p "$ASSETS/lib"
+          cp "$WEBDIR/index.html" "$ASSETS/"
+          for f in manifest.json icon-192.png icon-512.png; do [ -f "$WEBDIR/$f" ] && cp "$WEBDIR/$f" "$ASSETS/" || true; done
+          curl -fsSL -o "$ASSETS/lib/leaflet.js" https://unpkg.com/leaflet@1.9.4/dist/leaflet.js
+          curl -fsSL -o "$ASSETS/lib/leaflet.css" https://unpkg.com/leaflet@1.9.4/dist/leaflet.css
 
       - name: Compila l’APK
-        working-directory: android
-        run: gradle assembleRelease --no-daemon --stacktrace
-
-      - name: Canvia el nom de l’APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk PatinApp.apk
+        run: |
+          cd "$PROJ"
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/PatinApp.apk"
 
       - name: Publica l’APK
         uses: softprops/action-gh-release@v2
