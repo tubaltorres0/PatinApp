@@ -1,0 +1,47 @@
+name: Compila l’APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Copia l’app web dins de l’APK
+        run: |
+          mkdir -p android/app/src/main/assets/www/lib
+          cp index.html manifest.json icon-192.png icon-512.png android/app/src/main/assets/www/
+          curl -fsSL -o android/app/src/main/assets/www/lib/leaflet.js https://unpkg.com/leaflet@1.9.4/dist/leaflet.js
+          curl -fsSL -o android/app/src/main/assets/www/lib/leaflet.css https://unpkg.com/leaflet@1.9.4/dist/leaflet.css
+
+      - name: Compila l’APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Canvia el nom de l’APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk PatinApp.apk
+
+      - name: Publica l’APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: PatinApp v1.${{ github.run_number }}
+          body: Descarrega PatinApp.apk i obre-la al mòbil per instal·lar-la o actualitzar-la.
+          files: PatinApp.apk
+          make_latest: true

@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<title>PatinApp</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#4ade80;--warn:#facc15;--bad:#f87171}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:64px}
+header{padding:10px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;flex:1}
+.gps{font-size:12px;padding:4px 8px;border-radius:20px;background:#334155;color:var(--mut)}
+.gps.ok{background:#14532d;color:var(--ok)}.gps.mid{background:#422006;color:var(--warn)}.gps.bad{background:#450a0a;color:var(--bad)}
+main{padding:10px}
+section{display:none}section.act{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.card h2{font-size:14px;margin:0 0 8px;color:var(--mut);font-weight:600}
+#map{height:42vh;border-radius:14px;border:1px solid var(--line);margin-bottom:10px;background:#0b1220;position:relative}
+.mapbtn{position:absolute;right:10px;bottom:10px;z-index:500;background:#0f172acc;color:var(--txt);border:1px solid var(--line);padding:8px 12px;font-size:13px}
+.speed{display:flex;align-items:baseline;justify-content:center;gap:6px;margin:2px 0 8px}
+.speed .v{font-size:64px;font-weight:800;line-height:1}
+.speed small{color:var(--mut);font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grid.g2{grid-template-columns:1fr 1fr}
+.m{background:#0b1220;border-radius:10px;padding:8px}
+.m .l{font-size:11px;color:var(--mut)}
+.m .v{font-size:19px;font-weight:700;margin-top:2px;white-space:nowrap}
+.m .v small{font-size:12px;font-weight:500;color:var(--mut)}
+button{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:var(--acc);color:#04121f;font-weight:700;cursor:pointer}
+button.sec{background:#334155;color:var(--txt)}
+button.red{background:var(--bad);color:#2a0606}
+button.yel{background:var(--warn);color:#2a1d00}
+.row{display:flex;gap:8px;align-items:end}
+.row>*{flex:1}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b1220;border-top:1px solid var(--line);z-index:1000}
+nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:14px 4px;font-size:13px;font-weight:600}
+nav button.act{color:var(--acc)}
+.msg{font-size:13px;color:var(--mut);margin-top:8px;line-height:1.45}
+.msg.err{color:var(--bad)}
+.list .it{border-top:1px solid var(--line);padding:10px 0}
+.list .it:first-child{border-top:0}
+.it .t{font-weight:600}
+.it .s{font-size:13px;color:var(--mut);margin-top:3px;line-height:1.5}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:#0b1220;color:var(--txt)}
+canvas{width:100%;height:110px;display:block;background:#0b1220;border-radius:8px}
+.rec{color:var(--bad);font-weight:700;animation:bl 1s infinite}
+@keyframes bl{50%{opacity:.3}}
+.hide{display:none!important}
+.modal{position:fixed;inset:0;background:#000b;display:flex;align-items:flex-end;z-index:2000}
+.modal>.card{width:100%;margin:0;border-radius:16px 16px 0 0;max-height:92vh;overflow:auto}
+#tripMap{height:240px;border-radius:10px;margin-bottom:8px;background:#0b1220}
+.leaflet-container{background:#0b1220}
+</style>
+</head>
+<body>
+<header>
+  <h1>PatinApp</h1>
+  <span class="gps" id="gpsTag">GPS –</span>
+  <button id="btnInstall" class="sec hide" style="padding:7px 10px;font-size:13px">Instal·la</button>
+</header>
+
+<main>
+<!-- RUTA -->
+<section id="s-ruta" class="act">
+  <div id="map"><button class="mapbtn" id="btnCenter">Centra</button></div>
+  <div class="card">
+    <div class="speed"><span class="v" id="vSpeed">0</span><small>km/h</small><span id="recTag" class="rec hide" style="margin-left:10px">● REC</span><span id="pauseTag" class="hide" style="margin-left:10px;color:var(--warn);font-weight:700">EN PAUSA</span></div>
+    <div class="grid">
+      <div class="m"><div class="l">Distància</div><div class="v" id="vDist">0,00<small> km</small></div></div>
+      <div class="m"><div class="l">Temps</div><div class="v" id="vTime">0:00</div></div>
+      <div class="m"><div class="l">Mitjana</div><div class="v" id="vAvg">–<small> km/h</small></div></div>
+      <div class="m"><div class="l">Màxima</div><div class="v" id="vMax">–<small> km/h</small></div></div>
+      <div class="m"><div class="l">Altitud</div><div class="v" id="vAlt">–<small> m</small></div></div>
+      <div class="m"><div class="l">Desnivell +</div><div class="v" id="vGain">0<small> m</small></div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div id="idleBox" class="row">
+      <div><label>Bateria en sortir (%)</label><input type="number" id="batStart" inputmode="numeric" min="0" max="100" placeholder="opcional"></div>
+      <button id="btnStart">Comença</button>
+    </div>
+    <div id="recBox" class="row hide">
+      <button id="btnPause" class="yel">Pausa</button>
+      <button id="btnStop" class="red">Atura</button>
+    </div>
+    <div class="msg" id="msg">Mantén la pantalla encesa mentre graves: amb la pantalla apagada, el navegador pot deixar de rebre el GPS.</div>
+  </div>
+</section>
+
+<!-- TRAJECTES -->
+<section id="s-trips">
+  <div class="card"><h2>Resum</h2><div class="grid g2" id="sumGrid"></div></div>
+  <div class="card"><h2>Trajectes</h2><div class="list" id="tripList"></div></div>
+</section>
+
+<!-- MANTENIMENT -->
+<section id="s-maint">
+  <div class="card">
+    <h2>Nou registre</h2>
+    <div class="row">
+      <div><label>Data</label><input type="date" id="mDate"></div>
+      <div><label>Tipus</label>
+        <select id="mType"><option>Pressió de pneumàtics</option><option>Reparació</option><option>Revisió</option><option>Incidència</option><option>Altres</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Quilòmetres (odòmetre)</label><input type="number" step="0.1" id="mKm" inputmode="decimal"></div>
+      <div><label>Cost (€)</label><input type="number" step="0.01" id="mCost" inputmode="decimal"></div>
+    </div>
+    <label>Notes</label><textarea id="mNotes" rows="2" placeholder="p. ex. 50 psi davant i darrere"></textarea>
+    <button id="btnMaint" style="width:100%;margin-top:10px">Desa</button>
+  </div>
+  <div class="card"><h2>Historial</h2><div class="list" id="maintList"></div></div>
+</section>
+
+<!-- DADES -->
+<section id="s-data">
+  <div class="card">
+    <h2>Còpia de seguretat</h2>
+    <div class="row">
+      <button id="btnExpJson">Exporta-ho tot (JSON)</button>
+      <button id="btnExpCsv" class="sec">Trajectes (CSV)</button>
+    </div>
+    <label>Restaura una còpia (JSON)</label>
+    <input type="file" id="fileImp" accept=".json,application/json">
+    <div class="msg">Les dades es desen només en aquest mòbil. Fes còpies de tant en tant: si esborres les dades de Chrome o desinstal·les l’app, es perden.</div>
+  </div>
+  <div class="card" id="nativeBox"></div>
+  <div class="card">
+    <h2>Ajustos</h2>
+    <label>Mapa de fons</label>
+    <select id="optBase">
+      <option value="osm">OpenStreetMap</option>
+      <option value="topo">OpenTopoMap (relleu)</option>
+      <option value="esriTopo">Esri Topogràfic</option>
+      <option value="esriSat">Esri Satèl·lit</option>
+      <option value="esriGray">Esri Gris clar</option>
+    </select>
+    <label>Capacitat de la bateria (Wh)</label>
+    <input type="number" id="optWh" inputmode="numeric" value="477">
+    <div class="msg">477 Wh és la capacitat nominal del Xiaomi Electric Scooter 5 Max. Serveix per estimar el consum en Wh/km a partir del % de bateria gastat.</div>
+    <label>Precisió mínima del GPS (m)</label>
+    <input type="number" id="optAcc" inputmode="numeric" value="30">
+    <div class="msg">Els punts amb un error més gran que aquest valor no es graven.</div>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button data-s="ruta" class="act">Ruta</button>
+  <button data-s="trips">Trajectes</button>
+  <button data-s="maint">Manteniment</button>
+  <button data-s="data">Dades</button>
+</nav>
+
+<div id="modal" class="modal hide"><div class="card" id="modalBody"></div></div>
+
+<script>
+'use strict';
+/* ============ Utilitats ============ */
+const $ = id => document.getElementById(id);
+const nf = (x, d = 1) => (x == null || !isFinite(x)) ? '–' : Number(x).toLocaleString('ca-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fmtDur = s => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${m}:${String(ss).padStart(2, '0')}`; };
+const fmtDate = t => new Date(t).toLocaleString('ca-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const setV = (id, val, unit) => { $(id).innerHTML = val + (unit ? `<small> ${unit}</small>` : ''); };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// Dins de l'APK hi ha l'objecte AndroidGPS: el GPS el grava un servei que funciona amb la pantalla apagada
+const NATIVE = typeof window.AndroidGPS !== 'undefined';
+const num = v => { if (v === '' || v == null) return null; const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : null; };
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * r, dLon = (b[1] - a[1]) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* ============ Ajustos ============ */
+const OPT_KEY = 'patinet-ajustos';
+function opts() { try { return Object.assign({ base: 'osm', wh: 477, acc: 30 }, JSON.parse(localStorage.getItem(OPT_KEY) || '{}')); } catch { return { base: 'osm', wh: 477, acc: 30 }; } }
+function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify({ base: $('optBase').value, wh: num($('optWh').value) || 477, acc: num($('optAcc').value) || 30 })); } catch {} }
+
+/* ============ Base de dades (IndexedDB) ============ */
+let dbP = null;
+function db() {
+  if (!dbP) dbP = new Promise((res, rej) => {
+    const r = indexedDB.open('patinet-gps', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      d.createObjectStore('trips', { keyPath: 'id', autoIncrement: true });
+      d.createObjectStore('maint', { keyPath: 'id', autoIncrement: true });
+      d.createObjectStore('meta');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbP;
+}
+async function tx(store, mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction(store, mode), r = fn(t.objectStore(store));
+    t.oncomplete = () => res(r && r.result);
+    t.onerror = () => rej(t.error);
+  });
+}
+const getAll = s => tx(s, 'readonly', st => st.getAll());
+const put = (s, v, k) => tx(s, 'readwrite', st => k === undefined ? st.put(v) : st.put(v, k));
+const del = (s, k) => tx(s, 'readwrite', st => st.delete(k));
+const getMeta = k => tx('meta', 'readonly', st => st.get(k));
+const clearStore = s => tx(s, 'readwrite', st => st.clear());
+
+/* ============ Mapes ============ */
+const BASES = {
+  osm: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', '© col·laboradors d’<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', 19],
+  topo: ['https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', '© OpenStreetMap - © <a href="https://opentopomap.org">OpenTopoMap</a>', 17],
+  esriTopo: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', '© Esri', 19],
+  esriSat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', '© Esri', 19],
+  esriGray: ['https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', '© Esri', 16]
+};
+const hasL = typeof L !== 'undefined';
+function baseLayer() { const b = BASES[opts().base] || BASES.osm; return L.tileLayer(b[0], { attribution: b[1], maxZoom: b[2], subdomains: 'abc' }); }
+
+let map = null, mapBase = null, liveLine = null, meMarker = null, accCircle = null, follow = true;
+function initMap() {
+  if (!hasL) { $('map').innerHTML = '<div class="msg" style="padding:16px">No s’ha pogut carregar el mapa (cal connexió la primera vegada). La gravació GPS funciona igualment.</div>'; return; }
+  map = L.map('map', { zoomControl: false, attributionControl: true }).setView([41.56, 2.01], 13);
+  mapBase = baseLayer().addTo(map);
+  liveLine = L.polyline([], { color: '#38bdf8', weight: 5 }).addTo(map);
+  map.on('dragstart', () => { follow = false; });
+}
+function setBase() { if (!map) return; map.removeLayer(mapBase); mapBase = baseLayer().addTo(map); mapBase.bringToBack(); }
+
+/* ============ GPS ============ */
+let watchId = null, lastFix = null;
+function startGps() {
+  if (!('geolocation' in navigator)) { msg('Aquest navegador no té GPS.', true); return; }
+  if (watchId != null) return;
+  watchId = navigator.geolocation.watchPosition(onPos, onGpsErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+}
+function onGpsErr(e) {
+  const t = $('gpsTag'); t.className = 'gps bad';
+  if (e.code === 1) { t.textContent = 'GPS denegat'; msg('Cal donar permís d’ubicació a l’app (configuració del navegador > Permisos del lloc > Ubicació).', true); }
+  else t.textContent = 'Sense senyal';
+}
+function onPos(p) {
+  const c = p.coords;
+  lastFix = { lat: c.latitude, lon: c.longitude, alt: c.altitude, acc: c.accuracy, spd: c.speed, t: p.timestamp || Date.now() };
+  const t = $('gpsTag');
+  t.textContent = `GPS ±${Math.round(c.accuracy)} m`;
+  t.className = 'gps ' + (c.accuracy <= 10 ? 'ok' : c.accuracy <= opts().acc ? 'mid' : 'bad');
+  if (map) {
+    const ll = [c.latitude, c.longitude];
+    if (!meMarker) {
+      meMarker = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#38bdf8', fillOpacity: 1 }).addTo(map);
+      accCircle = L.circle(ll, { radius: c.accuracy, color: '#38bdf8', weight: 1, fillOpacity: .1 }).addTo(map);
+      map.setView(ll, 16);
+    } else { meMarker.setLatLng(ll); accCircle.setLatLng(ll).setRadius(c.accuracy); }
+    if (follow) map.panTo(ll, { animate: false });
+  }
+  if (c.altitude != null) setV('vAlt', Math.round(c.altitude), 'm');
+  if (trip && !trip.paused && !NATIVE) addPoint(lastFix);
+  else if (!trip || trip.paused) $('vSpeed').textContent = (c.speed != null && c.speed >= 0) ? Math.round(c.speed * 3.6) : '0';
+}
+
+/* ============ Trajecte ============ */
+let trip = null, recentSpeeds = [];
+function newTrip() {
+  return { start: Date.now(), pts: [], dist: 0, moving: 0, maxSpeed: 0, gain: 0, loss: 0, altRef: null, altMin: null, altMax: null,
+           batStart: num($('batStart').value), paused: false, pausedMs: 0, pauseAt: null, last: null, segs: 0 };
+}
+function addPoint(f) {
+  if (f.acc > opts().acc) return;
+  const now = f.t, cur = [f.lat, f.lon];
+  let spd = (f.spd != null && f.spd >= 0) ? f.spd * 3.6 : null;
+  const L0 = trip.last;
+  if (L0) {
+    const d = haversine([L0.lat, L0.lon], cur), dt = (now - L0.t) / 1000;
+    if (dt <= 0) return;
+    const segSpd = d / dt * 3.6;
+    if (segSpd > 70) return;                       // salt impossible: punt erroni
+    if (d < 3 && (spd == null || spd < 2)) {       // aturat: no afegim punts repetits
+      $('vSpeed').textContent = '0'; return;
+    }
+    if (spd == null) spd = segSpd;
+    trip.dist += d;
+    if (segSpd > 2) trip.moving += dt;
+  } else if (spd == null) spd = 0;
+  // velocitat màxima filtrada (mitjana mòbil de 3 lectures)
+  recentSpeeds.push(spd); if (recentSpeeds.length > 3) recentSpeeds.shift();
+  const sm = recentSpeeds.reduce((a, b) => a + b, 0) / recentSpeeds.length;
+  trip.maxSpeed = Math.max(trip.maxSpeed, sm);
+  // altitud i desnivell (histèresi de 4 m per filtrar el soroll del GPS)
+  if (f.alt != null) {
+    trip.altMin = trip.altMin == null ? f.alt : Math.min(trip.altMin, f.alt);
+    trip.altMax = trip.altMax == null ? f.alt : Math.max(trip.altMax, f.alt);
+    if (trip.altRef == null) trip.altRef = f.alt;
+    else if (f.alt - trip.altRef >= 4) { trip.gain += f.alt - trip.altRef; trip.altRef = f.alt; }
+    else if (trip.altRef - f.alt >= 4) { trip.loss += trip.altRef - f.alt; trip.altRef = f.alt; }
+  }
+  const pt = [+f.lat.toFixed(6), +f.lon.toFixed(6), f.alt == null ? null : Math.round(f.alt * 10) / 10, now, Math.round(spd * 10) / 10, Math.round(f.acc), trip.segs];
+  trip.pts.push(pt);
+  trip.last = { lat: f.lat, lon: f.lon, t: now };
+  $('vSpeed').textContent = Math.round(spd);
+  if (liveLine) liveLine.addLatLng(cur);
+  renderLive();
+  if (now - (trip._saved || 0) > 5000) { trip._saved = now; saveCurrent(); }
+}
+function elapsed(t) { const end = t.end || Date.now(); return (end - t.start - t.pausedMs - (t.pauseAt ? end - t.pauseAt : 0)) / 1000; }
+function renderLive() {
+  if (!trip) return;
+  setV('vDist', nf(trip.dist / 1000, 2), 'km');
+  $('vTime').textContent = fmtDur(elapsed(trip));
+  setV('vAvg', trip.moving > 5 ? nf(trip.dist / 1000 / (trip.moving / 3600), 1) : '–', 'km/h');
+  setV('vMax', trip.maxSpeed ? nf(trip.maxSpeed, 1) : '–', 'km/h');
+  setV('vGain', Math.round(trip.gain), 'm');
+}
+function setRecUI(on) {
+  $('idleBox').classList.toggle('hide', on); $('recBox').classList.toggle('hide', !on);
+  $('recTag').classList.toggle('hide', !on || (trip && trip.paused));
+  $('pauseTag').classList.toggle('hide', !(on && trip && trip.paused));
+  $('btnPause').textContent = trip && trip.paused ? 'Continua' : 'Pausa';
+}
+async function startTrip() {
+  if (NATIVE) {
+    if (!AndroidGPS.hasLocation()) { AndroidGPS.requestLocation(); msg('Cal donar permís d’ubicació a l’app per gravar.', true); return; }
+    if (!AndroidGPS.start(true)) { msg('No s’ha pogut començar la gravació. Revisa els permisos d’ubicació i de notificacions.', true); return; }
+  }
+  trip = newTrip(); recentSpeeds = []; trip.nIdx = 0;
+  if (liveLine) liveLine.setLatLngs([]);
+  follow = true; setRecUI(true); renderLive(); saveCurrent();
+  if (NATIVE) msg('Gravant. Pots apagar la pantalla o canviar d’app: la gravació continua mentre hi hagi la notificació.');
+  else { wakeLock(true); msg('Gravant. Mantén l’app oberta i la pantalla encesa.'); }
+}
+// Recull els punts que el servei d'Android ha gravat (també els de quan la pantalla era apagada)
+function pollNative() {
+  if (!NATIVE || !trip) return;
+  let arr = [];
+  try { arr = JSON.parse(AndroidGPS.points(trip.nIdx || 0)); } catch { return; }
+  if (!arr.length) return;
+  trip.nIdx = (trip.nIdx || 0) + arr.length;
+  for (const p of arr) {
+    if (trip.paused) continue;
+    addPoint({ lat: p[0], lon: p[1], alt: p[2], t: p[3], spd: p[4] == null ? null : p[4] / 3.6, acc: p[5] });
+  }
+  saveCurrent();
+}
+setInterval(pollNative, 1000);
+function togglePause() {
+  if (!trip) return;
+  if (trip.paused) { trip.pausedMs += Date.now() - trip.pauseAt; trip.pauseAt = null; trip.paused = false; trip.last = null; trip.segs++; msg('Gravació represa.'); }
+  else { trip.paused = true; trip.pauseAt = Date.now(); msg('En pausa: no es compten ni la distància ni el temps.'); }
+  setRecUI(true); saveCurrent();
+}
+function stopTrip() {
+  if (!trip) return;
+  $('modalBody').innerHTML = `
+    <h2>Desa el trajecte</h2>
+    <div class="grid g2">
+      <div class="m"><div class="l">Distància</div><div class="v">${nf(trip.dist / 1000, 2)} km</div></div>
+      <div class="m"><div class="l">Temps</div><div class="v">${fmtDur(elapsed(trip))}</div></div>
+    </div>
+    <div class="row">
+      <div><label>Bateria en sortir (%)</label><input type="number" id="fBatS" inputmode="numeric" value="${trip.batStart ?? ''}"></div>
+      <div><label>Bateria en arribar (%)</label><input type="number" id="fBatE" inputmode="numeric"></div>
+    </div>
+    <label>Notes</label><input id="fNotes" placeholder="opcional">
+    <div class="row" style="margin-top:12px">
+      <button class="sec" id="fBack">Continua gravant</button>
+      <button class="red" id="fDiscard">Descarta</button>
+      <button id="fSave">Desa</button>
+    </div>`;
+  openModal();
+  $('fBack').onclick = closeModal;
+  $('fDiscard').onclick = () => {
+    const b = $('fDiscard');
+    if (b.dataset.sure) { closeModal(); endTrip(); } else { b.dataset.sure = 1; b.textContent = 'Segur?'; }
+  };
+  $('fSave').onclick = async () => {
+    if (trip.paused) { trip.pausedMs += Date.now() - trip.pauseAt; trip.pauseAt = null; trip.paused = false; }
+    trip.end = Date.now();
+    const rec = summarize(trip, num($('fBatS').value), num($('fBatE').value), $('fNotes').value.trim());
+    await put('trips', rec);
+    closeModal(); endTrip(); renderTrips();
+    msg(`Trajecte desat: ${nf(rec.km, 2)} km.`);
+  };
+}
+function summarize(t, batS, batE, notes) {
+  const km = t.dist / 1000, wh = opts().wh;
+  const batUsed = (batS != null && batE != null) ? batS - batE : null;
+  return {
+    start: t.start, end: t.end, km, dur: elapsed(t), moving: t.moving,
+    avg: t.moving > 5 ? km / (t.moving / 3600) : null, max: t.maxSpeed,
+    altMin: t.altMin, altMax: t.altMax, gain: t.gain, loss: t.loss,
+    batStart: batS, batEnd: batE, batUsed,
+    pctkm: (batUsed != null && km > 0.2) ? batUsed / km : null,
+    whkm: (batUsed != null && km > 0.2) ? batUsed / 100 * wh / km : null,
+    notes, pts: t.pts
+  };
+}
+async function endTrip() {
+  if (NATIVE) { try { AndroidGPS.stop(); } catch {} }
+  trip = null; wakeLock(false); setRecUI(false);
+  await put('meta', null, 'current');
+  ['vDist', 'vAvg', 'vMax', 'vGain'].forEach(id => $(id).innerHTML = id === 'vDist' ? '0,00<small> km</small>' : id === 'vGain' ? '0<small> m</small>' : '–<small> km/h</small>');
+  $('vTime').textContent = '0:00'; $('batStart').value = '';
+  if (liveLine) liveLine.setLatLngs([]);
+}
+async function saveCurrent() { try { if (trip) await put('meta', trip, 'current'); } catch {} }
+
+/* ============ Pantalla encesa ============ */
+let wl = null;
+async function wakeLock(on) {
+  try {
+    if (on && 'wakeLock' in navigator) { wl = await navigator.wakeLock.request('screen'); }
+    else if (!on && wl) { await wl.release(); wl = null; }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && trip && !NATIVE) { wakeLock(true); if (trip.last) msg('Si has tingut la pantalla apagada, el tram sense GPS s’ha unit en línia recta.'); }
+  if (document.visibilityState === 'hidden') saveCurrent();
+});
+
+/* ============ Trajectes ============ */
+async function renderTrips() {
+  const trips = (await getAll('trips')).sort((a, b) => b.start - a.start);
+  const T = trips.reduce((a, t) => { a.km += t.km || 0; a.mov += t.moving || 0; a.gain += t.gain || 0; if (t.whkm != null) { a.wh += t.whkm * t.km; a.whKm += t.km; } return a; }, { km: 0, mov: 0, gain: 0, wh: 0, whKm: 0 });
+  $('sumGrid').innerHTML = `
+    <div class="m"><div class="l">Trajectes</div><div class="v">${trips.length}</div></div>
+    <div class="m"><div class="l">Distància total</div><div class="v">${nf(T.km, 1)}<small> km</small></div></div>
+    <div class="m"><div class="l">Velocitat mitjana</div><div class="v">${T.mov > 0 ? nf(T.km / (T.mov / 3600), 1) : '–'}<small> km/h</small></div></div>
+    <div class="m"><div class="l">Consum mitjà</div><div class="v">${T.whKm > 0 ? nf(T.wh / T.whKm, 1) : '–'}<small> Wh/km</small></div></div>
+    <div class="m"><div class="l">Desnivell + total</div><div class="v">${nf(T.gain, 0)}<small> m</small></div></div>
+    <div class="m"><div class="l">Temps en moviment</div><div class="v">${fmtDur(T.mov)}</div></div>`;
+  $('tripList').innerHTML = trips.length ? trips.map(t => `
+    <div class="it" data-id="${t.id}">
+      <div class="t">${fmtDate(t.start)} - ${nf(t.km, 2)} km</div>
+      <div class="s">${fmtDur(t.dur)} - ${nf(t.avg, 1)} km/h de mitjana - +${nf(t.gain, 0)} m${t.batUsed != null ? ` - ${t.batUsed} % de bateria` : ''}${t.notes ? '<br>' + esc(t.notes) : ''}</div>
+    </div>`).join('') : '<div class="msg">Encara no hi ha cap trajecte.</div>';
+  $('tripList').querySelectorAll('.it').forEach(el => el.onclick = () => showTrip(trips.find(t => t.id == el.dataset.id)));
+}
+let tripMap = null;
+function showTrip(t) {
+  const r = (l, v) => `<div class="m"><div class="l">${l}</div><div class="v" style="font-size:16px">${v}</div></div>`;
+  $('modalBody').innerHTML = `
+    <h2>${fmtDate(t.start)}${t.notes ? ' - ' + esc(t.notes) : ''}</h2>
+    <div id="tripMap"></div>
+    <div class="grid">
+      ${r('Distància', nf(t.km, 2) + ' km')}${r('Durada', fmtDur(t.dur))}${r('En moviment', fmtDur(t.moving))}
+      ${r('Mitjana', nf(t.avg, 1) + ' km/h')}${r('Màxima', nf(t.max, 1) + ' km/h')}${r('Desnivell', '+' + nf(t.gain, 0) + ' / -' + nf(t.loss, 0) + ' m')}
+      ${r('Altitud', nf(t.altMin, 0) + ' - ' + nf(t.altMax, 0) + ' m')}${r('Bateria', (t.batStart ?? '–') + ' → ' + (t.batEnd ?? '–') + ' %')}${r('Consum', nf(t.whkm, 1) + ' Wh/km')}
+    </div>
+    <label>Perfil d’altitud (m) segons la distància</label><canvas id="cAlt"></canvas>
+    <label>Velocitat (km/h) segons la distància</label><canvas id="cSpd"></canvas>
+    <div class="row" style="margin-top:12px">
+      <button class="red" id="tDel">Esborra</button>
+      <button class="sec" id="tGpx">GPX</button>
+      <button id="tClose">Tanca</button>
+    </div>`;
+  openModal();
+  const pts = t.pts || [];
+  if (hasL && pts.length) {
+    if (tripMap) { tripMap.remove(); tripMap = null; }
+    tripMap = L.map('tripMap', { zoomControl: false });
+    baseLayer().addTo(tripMap);
+    const segs = {};
+    pts.forEach(p => (segs[p[6] || 0] = segs[p[6] || 0] || []).push([p[0], p[1]]));
+    const line = L.polyline(Object.values(segs), { color: '#38bdf8', weight: 5 }).addTo(tripMap);
+    L.circleMarker([pts[0][0], pts[0][1]], { radius: 7, color: '#fff', weight: 2, fillColor: '#4ade80', fillOpacity: 1 }).addTo(tripMap);
+    const e = pts[pts.length - 1];
+    L.circleMarker([e[0], e[1]], { radius: 7, color: '#fff', weight: 2, fillColor: '#f87171', fillOpacity: 1 }).addTo(tripMap);
+    setTimeout(() => { tripMap.invalidateSize(); tripMap.fitBounds(line.getBounds(), { padding: [20, 20] }); }, 50);
+  } else $('tripMap').classList.add('hide');
+  // eix x: distància acumulada
+  let acc = 0; const xs = pts.map((p, i) => { if (i && (p[6] || 0) === (pts[i - 1][6] || 0)) acc += haversine(pts[i - 1], p); return acc / 1000; });
+  chart($('cAlt'), xs, pts.map(p => p[2]), '#4ade80', 'm');
+  chart($('cSpd'), xs, pts.map(p => p[4]), '#38bdf8', 'km/h');
+  $('tClose').onclick = closeModal;
+  $('tGpx').onclick = () => download(`patinet-${new Date(t.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.gpx`, gpx(t), 'application/gpx+xml');
+  $('tDel').onclick = async () => {
+    const b = $('tDel');
+    if (b.dataset.sure) { await del('trips', t.id); closeModal(); renderTrips(); } else { b.dataset.sure = 1; b.textContent = 'Segur?'; }
+  };
+}
+function chart(cv, xs, ys, color, unit) {
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth * dpr, h = cv.clientHeight * dpr;
+  cv.width = w; cv.height = h;
+  const c = cv.getContext('2d'), P = [];
+  ys.forEach((y, i) => { if (y != null) P.push([xs[i], y]); });
+  c.fillStyle = '#94a3b8'; c.font = `${11 * dpr}px system-ui,sans-serif`;
+  if (P.length < 2) { c.fillText('Sense dades', 8 * dpr, 18 * dpr); return; }
+  const x0 = P[0][0], x1 = P[P.length - 1][0] || 1;
+  let lo = Math.min(...P.map(p => p[1])), hi = Math.max(...P.map(p => p[1]));
+  if (hi - lo < 1) { hi += 1; lo -= 1; }
+  const pad = 6 * dpr, X = x => (x - x0) / ((x1 - x0) || 1) * (w - 2 * pad) + pad, Y = y => h - pad - (y - lo) / (hi - lo) * (h - 2 * pad - 12 * dpr);
+  c.beginPath(); P.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])));
+  c.lineTo(X(P[P.length - 1][0]), h); c.lineTo(X(P[0][0]), h); c.closePath();
+  c.globalAlpha = .15; c.fillStyle = color; c.fill(); c.globalAlpha = 1;
+  c.beginPath(); P.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])));
+  c.strokeStyle = color; c.lineWidth = 2 * dpr; c.stroke();
+  c.fillStyle = '#94a3b8';
+  c.fillText(`màx. ${Math.round(hi)} ${unit} - mín. ${Math.round(lo)} ${unit}`, 8 * dpr, 13 * dpr);
+  const kmTxt = nf(x1, 1) + ' km'; c.fillText(kmTxt, w - c.measureText(kmTxt).width - 8 * dpr, 13 * dpr);
+}
+function gpx(t) {
+  const segs = {};
+  (t.pts || []).forEach(p => (segs[p[6] || 0] = segs[p[6] || 0] || []).push(p));
+  const seg = s => '<trkseg>\n' + s.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ''}<time>${new Date(p[3]).toISOString()}</time><extensions><speed>${(p[4] / 3.6).toFixed(2)}</speed></extensions></trkpt>`).join('\n') + '\n</trkseg>';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="PatinApp" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>PatinApp ${fmtDate(t.start)}</name><time>${new Date(t.start).toISOString()}</time></metadata>
+<trk><name>PatinApp ${fmtDate(t.start)}</name>${t.notes ? `<desc>${esc(t.notes)}</desc>` : ''}
+${Object.values(segs).map(seg).join('\n')}
+</trk>
+</gpx>`;
+}
+
+/* ============ Manteniment ============ */
+async function renderMaint() {
+  const items = (await getAll('maint')).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id);
+  $('maintList').innerHTML = items.length ? items.map(m => `
+    <div class="it">
+      <div class="t">${esc(m.date)} - ${esc(m.type)}</div>
+      <div class="s">${[m.km != null ? nf(m.km, 1) + ' km' : '', m.cost != null ? nf(m.cost, 2) + ' €' : ''].filter(Boolean).join(' - ')}${m.notes ? '<br>' + esc(m.notes) : ''}</div>
+      <button class="sec" style="padding:6px 10px;margin-top:6px;font-size:12px" data-del="${m.id}">Esborra</button>
+    </div>`).join('') : '<div class="msg">Encara no hi ha cap registre.</div>';
+  $('maintList').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure) { await del('maint', +b.dataset.del); renderMaint(); } else { b.dataset.sure = 1; b.textContent = 'Segur?'; }
+  });
+}
+async function saveMaint() {
+  await put('maint', { date: $('mDate').value, type: $('mType').value, km: num($('mKm').value), cost: num($('mCost').value), notes: $('mNotes').value.trim() });
+  ['mKm', 'mCost', 'mNotes'].forEach(i => $(i).value = '');
+  renderMaint();
+}
+
+/* ============ Exportació / importació ============ */
+function download(name, text, type) {
+  if (NATIVE) { const r = AndroidGPS.saveFile(name, type, text); if (r !== 'ok') info('No s’ha pogut desar: ' + r); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+async function exportJson() {
+  download(`patinet-copia-${stamp()}.json`, JSON.stringify({ app: 'registre-patinet-gps', version: 1, exported: new Date().toISOString(), trips: await getAll('trips'), maint: await getAll('maint') }), 'application/json');
+}
+async function exportCsv() {
+  const trips = (await getAll('trips')).sort((a, b) => a.start - b.start);
+  const n = (x, d) => (x == null || !isFinite(x)) ? '' : Number(x).toFixed(d).replace('.', ',');
+  const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+  const head = ['Inici', 'Fi', 'Distància (km)', 'Durada (s)', 'Temps en moviment (s)', 'Vel. mitjana (km/h)', 'Vel. màxima (km/h)', 'Altitud mín. (m)', 'Altitud màx. (m)', 'Desnivell + (m)', 'Desnivell - (m)', 'Bateria inicial (%)', 'Bateria final (%)', 'Bateria per km (%/km)', 'Consum estimat (Wh/km)', 'Notes'];
+  const rows = trips.map(t => [fmtDate(t.start), fmtDate(t.end), n(t.km, 3), Math.round(t.dur), Math.round(t.moving), n(t.avg, 1), n(t.max, 1), n(t.altMin, 0), n(t.altMax, 0), n(t.gain, 0), n(t.loss, 0), t.batStart ?? '', t.batEnd ?? '', n(t.pctkm, 2), n(t.whkm, 1), q(t.notes)].join(';'));
+  download(`patinet-trajectes-${stamp()}.csv`, '﻿' + [head.join(';'), ...rows].join('\r\n'), 'text/csv');
+}
+async function importJson(file) {
+  try {
+    const d = JSON.parse(await file.text());
+    if (d.app !== 'registre-patinet-gps') throw new Error('no és una còpia d’aquesta app');
+    await clearStore('trips'); await clearStore('maint');
+    for (const t of d.trips || []) await put('trips', t);
+    for (const m of d.maint || []) await put('maint', m);
+    renderTrips(); renderMaint();
+    info(`Còpia restaurada: ${(d.trips || []).length} trajectes i ${(d.maint || []).length} registres de manteniment.`);
+  } catch (e) { info('No s’ha pogut restaurar: ' + e.message + '.'); }
+}
+
+/* ============ Interfície ============ */
+function msg(t, err) { const m = $('msg'); m.textContent = t; m.classList.toggle('err', !!err); }
+function openModal() { $('modal').classList.remove('hide'); }
+function closeModal() { $('modal').classList.add('hide'); if (tripMap) { tripMap.remove(); tripMap = null; } }
+function info(t) { $('modalBody').innerHTML = `<p>${esc(t)}</p><button style="width:100%" id="iOk">D’acord</button>`; openModal(); $('iOk').onclick = closeModal; }
+
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('btnInstall').classList.remove('hide'); });
+window.addEventListener('appinstalled', () => $('btnInstall').classList.add('hide'));
+$('btnInstall').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('btnInstall').classList.add('hide'); };
+if (!NATIVE && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.onNativePerm = () => { if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } startGps(); renderNative(); };
+// Dades: estat de l'optimització de bateria (APK) o enllaç per baixar l'APK (web)
+function renderNative() {
+  const box = $('nativeBox');
+  if (NATIVE) {
+    const opt = AndroidGPS.batteryOptimized();
+    box.innerHTML = `<h2>Gravació en segon pla</h2>
+      <div class="msg">${opt ? 'L’optimització de bateria d’Android pot aturar la gravació amb la pantalla apagada (sobretot en mòbils Xiaomi). Desactiva-la per a aquesta app.' : 'L’optimització de bateria està desactivada: la gravació pot continuar amb la pantalla apagada.'}</div>
+      ${opt ? '<button id="btnBatt" style="width:100%;margin-top:10px">Desactiva l’optimització de bateria</button>' : ''}
+      <div class="msg">Versió ${esc(AndroidGPS.version())}</div>`;
+    if (opt) $('btnBatt').onclick = () => AndroidGPS.batterySettings();
+  } else if (/\.github\.io$/.test(location.hostname)) {
+    const user = location.hostname.split('.')[0], repo = location.pathname.split('/')[1];
+    box.innerHTML = `<h2>App per a Android</h2>
+      <div class="msg">Aquesta versió web necessita la pantalla encesa per gravar. L’APK grava també amb la pantalla apagada.</div>
+      <a href="https://github.com/${esc(user)}/${esc(repo)}/releases/latest" style="color:var(--acc);display:block;margin-top:8px">Descarrega l’APK</a>`;
+  } else box.classList.add('hide');
+}
+document.addEventListener('visibilitychange', () => { if (NATIVE && document.visibilityState === 'visible') { renderNative(); pollNative(); } });
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('act', x === b));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('act', s.id === 's-' + b.dataset.s));
+  if (b.dataset.s === 'ruta' && map) setTimeout(() => map.invalidateSize(), 50);
+});
+$('btnCenter').onclick = () => { follow = true; if (map && lastFix) map.setView([lastFix.lat, lastFix.lon], Math.max(map.getZoom(), 16)); };
+$('btnStart').onclick = startTrip;
+$('btnPause').onclick = togglePause;
+$('btnStop').onclick = stopTrip;
+$('btnMaint').onclick = saveMaint;
+$('btnExpJson').onclick = exportJson;
+$('btnExpCsv').onclick = exportCsv;
+$('fileImp').onchange = e => e.target.files[0] && importJson(e.target.files[0]);
+const O = opts(); $('optBase').value = O.base; $('optWh').value = O.wh; $('optAcc').value = O.acc;
+$('optBase').onchange = () => { saveOpts(); setBase(); };
+$('optWh').onchange = saveOpts; $('optAcc').onchange = saveOpts;
+$('mDate').value = new Date().toISOString().slice(0, 10);
+setInterval(() => { if (trip) $('vTime').textContent = fmtDur(elapsed(trip)); }, 1000);
+
+(async () => {
+  initMap();
+  try {
+    const cur = await getMeta('current');
+    if (cur && cur.start) {
+      trip = cur;
+      if (NATIVE) { if (!AndroidGPS.isRunning()) AndroidGPS.start(false); }
+      else { trip.last = null; trip.segs = (trip.segs || 0) + 1; wakeLock(true); }
+      setRecUI(true); renderLive();
+      if (liveLine) liveLine.setLatLngs(cur.pts.map(p => [p[0], p[1]]));
+      msg('S’ha recuperat un trajecte que estava en curs. Continua gravant o prem “Atura”.');
+    }
+    renderTrips(); renderMaint(); renderNative();
+    if (NATIVE && !trip) msg('Pots apagar la pantalla mentre graves: la gravació continua en segon pla.');
+  } catch (e) { msg('No es pot accedir a l’emmagatzematge del navegador: ' + e.message, true); }
+  startGps();
+})();
+</script>
+</body>
+</html>
